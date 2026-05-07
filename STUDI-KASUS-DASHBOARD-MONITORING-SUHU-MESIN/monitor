@@ -1,0 +1,121 @@
+# ============================================================
+# monitor.py - Dashboard Monitoring Suhu Mesin
+# Database: studi_kasus | Koleksi: suhu_mesin
+# ============================================================
+
+import logging
+from datetime import datetime, timedelta
+from pymongo import MongoClient
+
+# ── Setup logging ke file alarm.log ──────────────────────
+logging.basicConfig(
+    filename="alarm.log",
+    level=logging.WARNING,
+    format="%(asctime)s | %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S"
+)
+
+# ── Koneksi MongoDB ───────────────────────────────────────
+try:
+    client     = MongoClient("mongodb://localhost:27017/",
+                             serverSelectionTimeoutMS=3000)
+    client.admin.command("ping")  # cek koneksi
+    db         = client["dashboard_suhu"]
+    collection = db["suhu_mesin"]
+    print("✅ Terhubung ke MongoDB\n")
+
+except Exception:
+    print("❌ Sistem sedang offline. MongoDB tidak dapat dihubungi.")
+    exit()
+
+# ── Filter: hanya data 1 jam terakhir ─────────────────────
+satu_jam_lalu = datetime.utcnow() - timedelta(hours=1)
+filter_waktu  = {"timestamp": {"$gte": satu_jam_lalu}}
+
+# ══════════════════════════════════════════════════════════
+# 1. TABEL SUHU TERKINI PER MESIN
+# ══════════════════════════════════════════════════════════
+print("=" * 50)
+print("       SUHU TERKINI PER MESIN")
+print("=" * 50)
+print(f"{'Mesin':<12} {'Suhu (°C)':<12} {'Status':<10} {'Waktu'}")
+print("-" * 50)
+
+mesin_list = collection.distinct("nama_mesin", filter_waktu)
+
+for mesin in sorted(mesin_list):
+    # Ambil 1 dokumen terbaru per mesin
+    doc = collection.find_one(
+        {"nama_mesin": mesin, **filter_waktu},
+        sort=[("timestamp", -1)]
+    )
+    if doc:
+        waktu = doc["timestamp"].strftime("%H:%M:%S")
+        print(f"{doc['nama_mesin']:<12} {doc['suhu']:<12} {doc['status']:<10} {waktu}")
+
+print("=" * 50)
+
+# ══════════════════════════════════════════════════════════
+# 2. RATA-RATA SUHU PER MESIN (Aggregation Pipeline)
+# ══════════════════════════════════════════════════════════
+print("\n" + "=" * 50)
+print("       RATA-RATA SUHU PER MESIN")
+print("=" * 50)
+print(f"{'Mesin':<12} {'Rata-rata (°C)':<16} {'Jumlah Data'}")
+print("-" * 50)
+
+pipeline_rata = [
+    {"$match": filter_waktu},
+    {"$group": {
+        "_id"      : "$nama_mesin",
+        "rata_suhu": {"$avg": "$suhu"},
+        "jumlah"   : {"$sum": 1}
+    }},
+    {"$sort": {"_id": 1}}
+]
+
+for doc in collection.aggregate(pipeline_rata):
+    print(f"{doc['_id']:<12} {doc['rata_suhu']:<16.2f} {doc['jumlah']}")
+
+print("=" * 50)
+
+# ══════════════════════════════════════════════════════════
+# 3. DETEKSI ALARM: MESIN DENGAN SUHU > 90°C
+# ══════════════════════════════════════════════════════════
+print("\n" + "=" * 50)
+print("       ⚠️  DAFTAR ALARM MESIN")
+print("=" * 50)
+
+pipeline_alarm = [
+    {"$match": {**filter_waktu, "suhu": {"$gt": 90}}},
+    {"$group": {
+        "_id"    : "$nama_mesin",
+        "suhu_max": {"$max": "$suhu"},
+        "waktu"  : {"$max": "$timestamp"}
+    }},
+    {"$sort": {"suhu_max": -1}}
+]
+
+alarm_list = list(collection.aggregate(pipeline_alarm))
+
+if not alarm_list:
+    print("  Tidak ada alarm. Semua mesin normal.")
+else:
+    print(f"{'Mesin':<12} {'Suhu Maks (°C)':<16} {'Waktu'}")
+    print("-" * 50)
+    for doc in alarm_list:
+        waktu = doc["waktu"].strftime("%H:%M:%S")
+        print(f"{doc['_id']:<12} {doc['suhu_max']:<16} {waktu}")
+
+        # Catat ke alarm.log
+        logging.warning(
+            f"ALARM | Mesin: {doc['_id']} | "
+            f"Suhu Maks: {doc['suhu_max']}°C | "
+            f"Waktu: {waktu}"
+        )
+        print(f"  → Dicatat ke alarm.log")
+
+print("=" * 50)
+print(f"\n✅ Monitoring selesai: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+
+client.close()

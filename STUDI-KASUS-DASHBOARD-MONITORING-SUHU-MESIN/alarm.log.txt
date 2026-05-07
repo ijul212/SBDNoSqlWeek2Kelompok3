@@ -1,0 +1,6 @@
+2026-05-06 11:11:01 | ALARM | Mesin: Mesin-A | Suhu Maks: 99.53°C | Waktu: 04:01:20
+2026-05-06 11:11:01 | ALARM | Mesin: Mesin-C | Suhu Maks: 98.42°C | Waktu: 03:54:20
+2026-05-06 11:11:01 | ALARM | Mesin: Mesin-B | Suhu Maks: 97.74°C | Waktu: 04:02:20
+2026-05-06 11:29:20 | ALARM | Mesin: Mesin-C | Suhu Maks: 99.91°C | Waktu: 04:09:13
+2026-05-06 11:29:20 | ALARM | Mesin: Mesin-A | Suhu Maks: 99.58°C | Waktu: 04:16:13
+2026-05-06 11:29:20 | ALARM | Mesin: Mesin-B | Suhu Maks: 95.84°C | Waktu: 04:24:13

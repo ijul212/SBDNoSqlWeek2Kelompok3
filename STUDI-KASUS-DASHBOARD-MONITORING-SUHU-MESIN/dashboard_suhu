@@ -1,0 +1,29 @@
+from pymongo import MongoClient
+from datetime import datetime, timedelta
+import random
+
+client = MongoClient("mongodb://localhost:27017/")
+collection = client["dashboard_suhu"]["suhu_mesin"]
+
+collection.delete_many({})
+
+data = []
+mesin_list = ["Mesin-A", "Mesin-B", "Mesin-C"]
+
+for i in range(40):
+    nama_mesin   = random.choice(mesin_list)
+    suhu         = round(random.uniform(70.0, 100.0), 2)
+    menit_mundur = random.randint(0, 59)
+    timestamp    = datetime.utcnow() - timedelta(minutes=menit_mundur)
+    status       = "warning" if suhu > 90 else "normal"
+
+    dokumen = {
+        "nama_mesin": nama_mesin,
+        "suhu":       suhu,
+        "status":     status,
+        "timestamp":  timestamp
+    }
+    data.append(dokumen)   # ← WAJIB ADA
+
+collection.insert_many(data)
+print(f"Berhasil memasukkan {len(data)} data.") 
